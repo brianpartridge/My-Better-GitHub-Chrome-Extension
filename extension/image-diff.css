@@ -65,6 +65,22 @@
   display: none;
 }
 
+.mbg-pixel-diff-tolerance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: normal;
+}
+.mbg-pixel-diff-tolerance-slider {
+  width: 120px;
+  accent-color: var(--fgColor-accent, #0969da);
+}
+.mbg-pixel-diff-tolerance-value {
+  min-width: 3.5em;
+  font-variant-numeric: tabular-nums;
+}
+
 .mbg-pixel-diff-status {
   color: var(--fgColor-muted, #59636e);
 }

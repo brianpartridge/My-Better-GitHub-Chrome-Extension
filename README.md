@@ -97,8 +97,14 @@ image viewer:
 
   Switch between **Before** and **After** to flip the two images in place.
   Images of different sizes are compared from their top-left corners. A
-  pixel that only one image has counts as changed. Any change to a pixel
-  counts, however small.
+  pixel that only one image has counts as changed.
+
+  **Tolerance** ignores small color changes, such as rendering noise in
+  snapshots. A pixel counts as changed only when one of its color channels
+  changes by more than the tolerance, from 0% to 25% of the channel's range.
+  At 0%, any change counts. The **Difference** view always shows every
+  change. One tolerance applies to every image diff on the page. The
+  extension doesn't save it, so it starts at 0% on each page load.
 
 - **↻ Reload images** loads GitHub's image viewer for that file again, for
   when its images don't appear. The rest of the page stays as it is. If the
@@ -207,8 +213,9 @@ time. If a feature stops working, GitHub most likely changed its markup.
 - The file shortcuts, the file tree feature, and the image diff bar support
   GitHub's current **Files changed** view (`/pull/<number>/changes`). They
   don't support GitHub's older, classic files view.
-- The pixel diff compares exact pixel values. It has no tolerance setting, so
-  a snapshot with small rendering noise shows many changed pixels.
+- The pixel diff's tolerance compares color channels one at a time. It is
+  not a perceptual comparison, so it can differ from a snapshot library's
+  own precision settings.
 - Safari is supported on macOS only. There is no iOS or iPadOS build.
 
 ## Development

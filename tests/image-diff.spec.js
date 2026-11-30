@@ -136,6 +136,73 @@ test("images of different sizes are compared from the top-left corner", async ({
   expect(await canvasPixel(page, "a.png", 3, 3)).toEqual([0, 0, 0, 0]);
 });
 
+function tolerance(page, filePath) {
+  return bar(page, filePath).getByRole("slider", { name: "Tolerance" });
+}
+
+// A pixel that changes by 5 of 255 levels (1.96%), and one that changes fully.
+const NOISY = withPixels(BEFORE, [
+  [30, 30, [250, 250, 250, 255]],
+  [10, 10, BLACK],
+]);
+
+test("the tolerance ignores small color changes", async ({ page, github }) => {
+  await github.openChanges([changedImage("a.png", { before: BEFORE, after: NOISY })]);
+  await openPixelDiff(page, "a.png");
+  await expect(tolerance(page, "a.png")).toHaveValue("0");
+  await expect(status(page, "a.png")).toHaveText("2 of 1,600 pixels differ (0.13%).");
+  expect(await canvasPixel(page, "a.png", 30, 30)).toEqual(HIGHLIGHT);
+
+  // 1.5% is 3 levels, less than the change.
+  await tolerance(page, "a.png").fill("1.5");
+  await expect(status(page, "a.png")).toHaveText(
+    "2 of 1,600 pixels differ (0.13%). Color changes up to 1.5% are ignored."
+  );
+
+  // 2% is 5 levels, so the small change no longer counts.
+  await tolerance(page, "a.png").fill("2");
+  await expect(bar(page, "a.png").locator("output")).toHaveText("2%");
+  await expect(tolerance(page, "a.png")).toHaveAttribute("aria-valuetext", "2%");
+  await expect(status(page, "a.png")).toHaveText(
+    "1 of 1,600 pixels differs (0.06%). Color changes up to 2% are ignored."
+  );
+  expect(await canvasPixel(page, "a.png", 30, 30)).not.toEqual(HIGHLIGHT);
+  expect(await canvasPixel(page, "a.png", 10, 10)).toEqual(HIGHLIGHT);
+
+  // The Difference view still shows every change.
+  await viewButton(page, "a.png", "Difference").click();
+  await expect.poll(() => canvasPixel(page, "a.png", 30, 30)).toEqual([5, 5, 5, 255]);
+});
+
+test("with all changes ignored, the status says so", async ({ page, github }) => {
+  const after = withPixels(BEFORE, [[5, 5, [250, 250, 250, 255]]]);
+  await github.openChanges([changedImage("a.png", { before: BEFORE, after })]);
+  await openPixelDiff(page, "a.png");
+  await tolerance(page, "a.png").fill("5");
+  await expect(status(page, "a.png")).toHaveText("No pixels differ. Color changes up to 5% are ignored.");
+});
+
+test("a pixel that only one image has counts at any tolerance", async ({ page, github }) => {
+  await github.openChanges([changedImage("a.png", { before: solid(2, 1, WHITE), after: solid(1, 1, WHITE) })]);
+  await openPixelDiff(page, "a.png");
+  await tolerance(page, "a.png").fill("25");
+  await expect(status(page, "a.png")).toHaveText(
+    "1 of 2 pixels differs (50%). The size changes from 2 × 1 to 1 × 1. Color changes up to 25% are ignored."
+  );
+});
+
+test("one tolerance applies to every pixel diff on the page", async ({ page, github }) => {
+  await github.openChanges([
+    changedImage("a.png", { before: BEFORE, after: NOISY }),
+    changedImage("b.png", { before: BEFORE, after: NOISY }),
+  ]);
+  await openPixelDiff(page, "a.png");
+  await openPixelDiff(page, "b.png");
+  await tolerance(page, "a.png").fill("2");
+  await expect(tolerance(page, "b.png")).toHaveValue("2");
+  await expect(status(page, "b.png")).toHaveText(/^1 of 1,600 pixels differs/);
+});
+
 test("an image that doesn't load shows an error", async ({ page, github }) => {
   await github.openChanges([changedImage("a.png", { before: BEFORE, after: "missing" })]);
   await pixelDiffButton(page, "a.png").click();
