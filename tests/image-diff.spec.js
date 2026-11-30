@@ -121,12 +121,19 @@ test("images of different sizes are compared from the top-left corner", async ({
   const after = solid(2, 4, WHITE);
   await github.openChanges([changedImage("a.png", { before, after })]);
   await openPixelDiff(page, "a.png");
-  // A 4 × 4 area. Only the top-left 2 × 2 pixels are in both images.
+  // 12 pixels are in either image. Only the top-left 2 × 2 are in both.
   await expect(status(page, "a.png")).toHaveText(
-    "12 of 16 pixels differ (75%). The size changes from 4 × 2 to 2 × 4."
+    "8 of 12 pixels differ (66.67%). The size changes from 4 × 2 to 2 × 4."
   );
   await expect(bar(page, "a.png").locator("canvas")).toHaveJSProperty("width", 4);
   await expect(bar(page, "a.png").locator("canvas")).toHaveJSProperty("height", 4);
+  expect(await canvasPixel(page, "a.png", 3, 0)).toEqual(HIGHLIGHT);
+  expect(await canvasPixel(page, "a.png", 0, 3)).toEqual(HIGHLIGHT);
+  // The corner that neither image has is padding: transparent, not changed.
+  expect(await canvasPixel(page, "a.png", 3, 3)).toEqual([0, 0, 0, 0]);
+  await viewButton(page, "a.png", "Difference").click();
+  await expect.poll(() => canvasPixel(page, "a.png", 0, 0)).toEqual(BLACK);
+  expect(await canvasPixel(page, "a.png", 3, 3)).toEqual([0, 0, 0, 0]);
 });
 
 test("an image that doesn't load shows an error", async ({ page, github }) => {

@@ -28,7 +28,10 @@ const HIGHLIGHT = [255, 0, 150];
 const FADE = 0.3;
 
 // Pixel diff state by viewer URL: { open, mode, result }, where result is
-// the promise of the comparison.
+// the promise of the comparison. A comparison holds the pixels of both
+// images, so it is released when its viewer leaves the page. The open state
+// and the view stay, so the panel opens again when GitHub shows the viewer
+// again.
 const states = new Map();
 
 let imageSyncScheduled = false;
@@ -53,14 +56,19 @@ function scheduleImageSync() {
 // writes to the DOM when something is out of place, because each write
 // triggers the observer again.
 function syncImageBars() {
-  if (!IMAGE_DIFF_PAGE.test(location.pathname)) return;
+  const live = new Set();
+  if (IMAGE_DIFF_PAGE.test(location.pathname)) addImageBars(live);
+  releaseComparisons(live);
+}
 
+function addImageBars(live) {
   for (const iframe of document.querySelectorAll(VIEWER)) {
     const urls = imageUrls(iframe.src);
     if (!urls) continue;
     const anchor = iframe.closest('[data-type="img"]').parentElement;
     if (!anchor?.parentElement) continue;
     const key = viewerKey(iframe.src);
+    live.add(key);
     let bar = anchor.parentElement.querySelector(`:scope > .${BAR}`);
     if (bar && bar.dataset.mbgViewer !== key) {
       bar.remove();
@@ -72,6 +80,14 @@ function syncImageBars() {
 
   for (const bar of document.querySelectorAll(`.${BAR}`)) {
     if (!viewerOf(bar)) bar.remove();
+  }
+}
+
+// Frees the pixels of each comparison whose viewer is not on the page, such
+// as after a move to another PR.
+function releaseComparisons(live) {
+  for (const [key, state] of states) {
+    if (state.result && !live.has(key)) state.result = null;
   }
 }
 
@@ -217,10 +233,12 @@ async function showPixelDiff(panel, state, urls) {
   const status = panel.querySelector(".mbg-pixel-diff-status");
   const canvas = panel.querySelector("canvas");
   if (!state.result) {
-    state.result = compareImages(urls);
-    // A failed load is not kept, so the next try loads the images again.
-    state.result.catch(() => {
-      state.result = null;
+    const pending = compareImages(urls);
+    state.result = pending;
+    // A failed load is not kept, so the next try loads the images again. A
+    // newer comparison, such as from Reload images, stays.
+    pending.catch(() => {
+      if (state.result === pending) state.result = null;
     });
   }
   const result = state.result;
@@ -230,6 +248,8 @@ async function showPixelDiff(panel, state, urls) {
   try {
     diff = await result;
   } catch {
+    // A newer comparison replaced this one, or the panel closed.
+    if ((state.result && state.result !== result) || !state.open) return;
     status.textContent = "Could not load the images. Click Reload images to try again.";
     panel.dataset.mbgReady = "error";
     canvas.width = canvas.height = 0;
@@ -266,7 +286,8 @@ function loadPixels(url) {
 }
 
 // Compares the images from their top-left corners. Where only one image has
-// a pixel, because the sizes differ, the pixel counts as changed.
+// a pixel, because the sizes differ, the pixel counts as changed. Where
+// neither image has a pixel, it is padding, and doesn't count.
 async function compareImages([baseUrl, headUrl]) {
   const [before, after] = await Promise.all([loadPixels(baseUrl), loadPixels(headUrl)]);
   const width = Math.max(before.width, after.width);
@@ -282,6 +303,7 @@ async function compareImages([baseUrl, headUrl]) {
     for (let x = 0; x < width; x++) {
       const a = pixelIndex(before, x, y);
       const b = pixelIndex(after, x, y);
+      if (a < 0 && b < 0) continue;
       let differs = a < 0 || b < 0;
       if (!differs) {
         for (let c = 0; c < 4; c++) {
@@ -302,7 +324,10 @@ async function compareImages([baseUrl, headUrl]) {
   }
 
   const box = count ? { left, top, right, bottom } : null;
-  return { before, after, width, height, changed, count, box };
+  // The pixels that either image has.
+  const overlap = Math.min(before.width, after.width) * Math.min(before.height, after.height);
+  const total = before.width * before.height + after.width * after.height - overlap;
+  return { before, after, width, height, changed, count, total, box };
 }
 
 // The index of the pixel's first byte, or -1 if the image has no such pixel.
@@ -310,13 +335,12 @@ function pixelIndex(image, x, y) {
   return x < image.width && y < image.height ? (y * image.width + x) * 4 : -1;
 }
 
-function describeDiff({ before, after, width, height, count }) {
+function describeDiff({ before, after, count, total }) {
   const sizes =
     before.width === after.width && before.height === after.height
       ? ""
       : ` The size changes from ${before.width} × ${before.height} to ${after.width} × ${after.height}.`;
   if (count === 0) return "No pixels differ.";
-  const total = width * height;
   const percent = (count / total) * 100;
   const shown = percent < 0.01 ? "less than 0.01" : String(Number(percent.toFixed(2)));
   const noun = count === 1 ? "pixel differs" : "pixels differ";
@@ -343,11 +367,12 @@ function drawPixelDiff(canvas, diff, mode) {
 }
 
 // Each changed pixel in the highlight color, on a faded gray copy of the
-// head image.
+// head image. Padding stays transparent.
 function paintHighlight(data, { before, after, width, height, changed }) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
+      if (isPadding(before, after, x, y)) continue;
       if (changed[y * width + x]) {
         data.set(HIGHLIGHT, i);
       } else {
@@ -362,11 +387,13 @@ function paintHighlight(data, { before, after, width, height, changed }) {
 }
 
 // The absolute difference of each color channel: black where the images
-// match. Where only one image has a pixel, it shows that pixel.
+// match. Where only one image has a pixel, it shows that pixel. Padding
+// stays transparent.
 function paintDifference(data, { before, after, width, height }) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
+      if (isPadding(before, after, x, y)) continue;
       const a = pixelIndex(before, x, y);
       const b = pixelIndex(after, x, y);
       for (let c = 0; c < 3; c++) {
@@ -377,6 +404,11 @@ function paintDifference(data, { before, after, width, height }) {
       data[i + 3] = 255;
     }
   }
+}
+
+// A point that neither image has, when one is wider and the other taller.
+function isPadding(before, after, x, y) {
+  return pixelIndex(before, x, y) < 0 && pixelIndex(after, x, y) < 0;
 }
 
 // A channel's value with the pixel drawn on white, so transparent pixels
