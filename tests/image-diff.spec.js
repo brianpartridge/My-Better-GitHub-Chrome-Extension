@@ -109,6 +109,17 @@ test("the views show the difference, the base image, and the head image", async 
   expect(await canvasPixel(page, "a.png", 12, 22)).toEqual(RED);
 });
 
+test("a change of transparency alone shows in the Difference view", async ({ page, github }) => {
+  const before = solid(4, 4, [255, 255, 255, 128]);
+  const after = withPixels(before, [[1, 1, WHITE]]);
+  await github.openChanges([changedImage("a.png", { before, after })]);
+  await openPixelDiff(page, "a.png");
+  await expect(status(page, "a.png")).toHaveText("1 of 16 pixels differs (6.25%).");
+  await viewButton(page, "a.png", "Difference").click();
+  await expect.poll(() => canvasPixel(page, "a.png", 1, 1)).toEqual([127, 127, 127, 255]);
+  expect(await canvasPixel(page, "a.png", 0, 0)).toEqual(BLACK);
+});
+
 test("identical images have no differences", async ({ page, github }) => {
   await github.openChanges([changedImage("a.png", { before: BEFORE, after: BEFORE })]);
   await openPixelDiff(page, "a.png");

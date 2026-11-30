@@ -470,8 +470,10 @@ function paintHighlight(data, { before, after, width, height, delta }, threshold
 }
 
 // The absolute difference of each color channel: black where the images
-// match. Where only one image has a pixel, it shows that pixel. Padding
-// stays transparent.
+// match. It uses the raw channel values, as compareImages does. A change of
+// transparency adds to each color channel, so it shows as gray even where
+// the colors match. Where only one image has a pixel, it shows that pixel.
+// Padding stays transparent.
 function paintDifference(data, { before, after, width, height }) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -479,10 +481,14 @@ function paintDifference(data, { before, after, width, height }) {
       if (isPadding(before, after, x, y)) continue;
       const a = pixelIndex(before, x, y);
       const b = pixelIndex(after, x, y);
-      for (let c = 0; c < 3; c++) {
-        const va = a < 0 ? 0 : overWhite(before.data, a, c);
-        const vb = b < 0 ? 0 : overWhite(after.data, b, c);
-        data[i + c] = Math.abs(va - vb);
+      if (a < 0 || b < 0) {
+        const [image, index] = a < 0 ? [after, b] : [before, a];
+        for (let c = 0; c < 3; c++) data[i + c] = overWhite(image.data, index, c);
+      } else {
+        const alpha = Math.abs(before.data[a + 3] - after.data[b + 3]);
+        for (let c = 0; c < 3; c++) {
+          data[i + c] = Math.max(Math.abs(before.data[a + c] - after.data[b + c]), alpha);
+        }
       }
       data[i + 3] = 255;
     }
