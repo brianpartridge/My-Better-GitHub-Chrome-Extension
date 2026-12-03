@@ -296,7 +296,7 @@ test("the selected file and its tree row are visibly marked", async ({ page, git
 
 test.describe("l", () => {
   function loadButton(page, filePath) {
-    return region(page, filePath).getByRole("button", { name: "Load diff" });
+    return region(page, filePath).getByRole("button", { name: "Load Diff" });
   }
 
   test("l loads the selected file's large diff", async ({ page, github }) => {
@@ -309,6 +309,21 @@ test.describe("l", () => {
     await expect(region(page, "b.js").locator(".fake-body")).toHaveCount(1);
     await expect(loadButton(page, "c.js")).toHaveCount(1);
     await expectSelected(page, "b.js");
+  });
+
+  test("l finds a Load Diff button next to the diff's region", async ({ page, github }) => {
+    await github.openChanges(["a.js", { path: "b.js", large: true }, { path: "c.js", large: true }]);
+    // Move each file's button out of its region, into the file's entry.
+    await page.evaluate(() => {
+      for (const body of document.querySelectorAll(".fake-large")) body.closest(".diffEntry").append(body);
+    });
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+    await expectSelected(page, "b.js");
+    await page.keyboard.press("l");
+    const entry = (filePath) => page.locator(`.diffEntry[data-path="${filePath}"]`);
+    await expect(entry("b.js").getByRole("button", { name: "Load Diff" })).toHaveCount(0);
+    await expect(entry("c.js").getByRole("button", { name: "Load Diff" })).toHaveCount(1);
   });
 
   test("l does nothing without a selected file", async ({ page, github }) => {

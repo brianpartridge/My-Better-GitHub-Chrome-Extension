@@ -46,7 +46,7 @@ On a PR's **Files changed** tab:
 | `j` | Select the next file                            |
 | `k` | Select the previous file                        |
 | `v` | Toggle the selected file's **Viewed** checkbox  |
-| `l` | Click the selected file's **Load diff** button  |
+| `l` | Click the selected file's **Load Diff** button  |
 
 - The selected file has a blue outline, and its row in the file tree has a
   blue background.
@@ -59,7 +59,7 @@ On a PR's **Files changed** tab:
 - Clicking inside a file, or on its row in the file tree, also selects it.
   If you click a file in the tree and GitHub hasn't rendered it yet, `j`, `k`,
   `v`, and `l` do nothing until it appears, for up to 10 seconds.
-- `l` does nothing when the selected file has no **Load diff** button.
+- `l` does nothing when the selected file has no **Load Diff** button.
 - Like the tab shortcuts, these are ignored while you type and when Ctrl,
   Cmd, or Alt is held.
 

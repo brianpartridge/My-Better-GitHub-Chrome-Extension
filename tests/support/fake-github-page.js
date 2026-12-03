@@ -27,7 +27,8 @@
       body.classList.add("fake-large");
       const load = document.createElement("button");
       load.type = "button";
-      load.textContent = "Load diff";
+      load.dataset.telemetryAction = "pull_requests.diff.load_more";
+      load.innerHTML = "<span><span>Load Diff</span></span>";
       load.addEventListener("click", () => {
         file.large = false;
         body.replaceWith(bodyElement(file));

@@ -76,6 +76,7 @@ document.addEventListener(
     if (event.key === "l") {
       // Only the selected file, so the key never loads a file you didn't pick.
       const load = loadDiffButton(selectedRegion());
+      debug("load diff button:", load ? "found" : "none", "in", describe(selectedRegion()));
       if (!load) return;
       consume(event);
       load.click();
@@ -194,10 +195,32 @@ function selectFromTree(id) {
   loadingUntil = selectedRegion() ? 0 : performance.now() + WAIT_MS;
 }
 
-// The button that GitHub shows in place of a large diff, or null.
+// The button that GitHub shows in place of a large diff, or null. It can be
+// outside the diff's region, so also search the elements around the region
+// that hold no other diff, up to a few levels.
+const LOAD_DIFF_LEVELS = 4;
+
 function loadDiffButton(region) {
-  if (!region) return null;
-  return [...region.querySelectorAll("button")].find((button) => /^load diff$/i.test(button.textContent.trim())) || null;
+  let scope = region;
+  for (let level = 0; scope && level <= LOAD_DIFF_LEVELS; level++) {
+    const button = [...scope.querySelectorAll("button")].find(isLoadDiffButton);
+    if (button) return button;
+    const parent = scope.parentElement;
+    if (!parent || parent === document.body || parent.querySelectorAll(DIFF_REGION).length > countRegions(scope)) break;
+    scope = parent;
+  }
+  return null;
+}
+
+function countRegions(el) {
+  return el.querySelectorAll(DIFF_REGION).length + (el.matches(DIFF_REGION) ? 1 : 0);
+}
+
+function isLoadDiffButton(button) {
+  return (
+    button.dataset.telemetryAction === "pull_requests.diff.load_more" ||
+    /^load diff$/i.test(button.textContent.trim())
+  );
 }
 
 function consume(event) {
