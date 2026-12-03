@@ -4,6 +4,7 @@
 // - The file tree: rows, directories, links to diffs, and keyboard use.
 // - Diffs, including those that are still loading or are not in the DOM.
 // - The Viewed button, which collapses the diff a moment after a click.
+// - The Load diff button of a large diff, which shows the diff's body.
 // - The image viewer iframe of an image diff.
 // - A sticky page header, and tab links that navigate without a page load.
 //
@@ -22,6 +23,18 @@
   function bodyElement(file) {
     const body = document.createElement("div");
     body.className = "fake-body";
+    if (file.large) {
+      body.classList.add("fake-large");
+      const load = document.createElement("button");
+      load.type = "button";
+      load.textContent = "Load diff";
+      load.addEventListener("click", () => {
+        file.large = false;
+        body.replaceWith(bodyElement(file));
+      });
+      body.append(load);
+      return body;
+    }
     if (file.viewer) {
       body.classList.add("fake-image");
       const wrapper = document.createElement("div");

@@ -17,7 +17,7 @@ const STYLE = `
   #tree ul { list-style: none; padding-left: 12px; }
   #diffs { margin-left: 300px; }
   .fake-body { height: 1200px; background: #fafafa; }
-  .fake-body.fake-image { height: auto; }
+  .fake-body.fake-image, .fake-body.fake-large { height: auto; }
   .fake-image iframe { width: 100%; height: 120px; border: 0; }
 `;
 
@@ -52,13 +52,20 @@ function viewerUrl(file) {
   return `https://viewscreen.githubusercontent.com/diff/img?${params}#frame-${digest(file.path).slice(0, 8)}`;
 }
 
-// A file is a path, or { path, viewed, state, image }. The state is "ready",
-// "loading", or "absent", which means that the diff is not in the DOM. An
+// A file is a path, or { path, viewed, state, large, image }. The state is
+// "ready", "loading", or "absent", which means that the diff is not in the
+// DOM. A large diff shows a Load diff button in place of its body. An
 // image is { before, after }. Each is an image from png.js, or "missing" for
 // an image that doesn't load. An added image has no before.
 function normalize(file) {
-  const { path: filePath, viewed = false, state = "ready", image } = typeof file === "string" ? { path: file } : file;
-  const normal = { path: filePath, viewed, state, id: diffId(filePath) };
+  const {
+    path: filePath,
+    viewed = false,
+    state = "ready",
+    large = false,
+    image,
+  } = typeof file === "string" ? { path: file } : file;
+  const normal = { path: filePath, viewed, state, large, id: diffId(filePath) };
   if (image) normal.viewer = viewerUrl({ path: filePath, image });
   return normal;
 }

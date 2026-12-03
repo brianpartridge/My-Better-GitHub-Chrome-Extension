@@ -293,3 +293,37 @@ test("the selected file and its tree row are visibly marked", async ({ page, git
     .evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(background).not.toBe("rgba(0, 0, 0, 0)");
 });
+
+test.describe("l", () => {
+  function loadButton(page, filePath) {
+    return region(page, filePath).getByRole("button", { name: "Load diff" });
+  }
+
+  test("l loads the selected file's large diff", async ({ page, github }) => {
+    await github.openChanges(["a.js", { path: "b.js", large: true }, { path: "c.js", large: true }]);
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+    await expectSelected(page, "b.js");
+    await page.keyboard.press("l");
+    await expect(loadButton(page, "b.js")).toHaveCount(0);
+    await expect(region(page, "b.js").locator(".fake-body")).toHaveCount(1);
+    await expect(loadButton(page, "c.js")).toHaveCount(1);
+    await expectSelected(page, "b.js");
+  });
+
+  test("l does nothing without a selected file", async ({ page, github }) => {
+    await github.openChanges([{ path: "a.js", large: true }]);
+    await page.keyboard.press("l");
+    await page.waitForTimeout(100);
+    await expect(loadButton(page, "a.js")).toHaveCount(1);
+  });
+
+  test("l is ignored while you type", async ({ page, github }) => {
+    await github.openChanges([{ path: "a.js", large: true }]);
+    await page.keyboard.press("j");
+    await page.locator("#comment").focus();
+    await page.keyboard.press("l");
+    await expect(page.locator("#comment")).toHaveValue("l");
+    await expect(loadButton(page, "a.js")).toHaveCount(1);
+  });
+});

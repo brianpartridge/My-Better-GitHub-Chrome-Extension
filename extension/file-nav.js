@@ -4,6 +4,8 @@
 //   v  toggle the selected file's "Viewed" checkbox. When this marks the
 //      file viewed, select the next file and keep the viewed file at the top
 //      of the screen.
+//   l  load the selected file's diff, when GitHub shows a "Load diff" button
+//      in place of a large diff.
 //
 // The selected diff and its file tree row are only tagged with data
 // attributes; all visuals live in file-nav.css. Clicking inside a diff or on
@@ -47,11 +49,13 @@ function describe(region) {
   return region ? `${region.id.slice(5, 13)} ${pathOf(region) || "(loading)"}` : null;
 }
 
+const FILE_KEYS = ["j", "k", "v", "l"];
+
 // Capture phase, so GitHub's own handlers don't see keys we act on.
 document.addEventListener(
   "keydown",
   (event) => {
-    if (!["j", "k", "v"].includes(event.key)) return;
+    if (!FILE_KEYS.includes(event.key)) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     if (isFileNavTypingContext(event.target)) return;
     if (!FILE_NAV_PAGE.test(location.pathname)) return;
@@ -68,6 +72,15 @@ document.addEventListener(
     if (regions.length === 0) return;
     cancelWait();
     debug(event.key, "selected:", describe(selectedRegion()), "rendered:", regions.length);
+
+    if (event.key === "l") {
+      // Only the selected file, so the key never loads a file you didn't pick.
+      const load = loadDiffButton(selectedRegion());
+      if (!load) return;
+      consume(event);
+      load.click();
+      return;
+    }
 
     if (event.key === "v") {
       const region = currentRegion(regions);
@@ -179,6 +192,12 @@ function treeRowDiffId(target) {
 function selectFromTree(id) {
   selectId(id, false);
   loadingUntil = selectedRegion() ? 0 : performance.now() + WAIT_MS;
+}
+
+// The button that GitHub shows in place of a large diff, or null.
+function loadDiffButton(region) {
+  if (!region) return null;
+  return [...region.querySelectorAll("button")].find((button) => /^load diff$/i.test(button.textContent.trim())) || null;
 }
 
 function consume(event) {
@@ -377,7 +396,7 @@ for (const type of ["wheel", "touchstart", "mousedown"]) {
 window.addEventListener(
   "keydown",
   (event) => {
-    if (!["j", "k", "v"].includes(event.key)) {
+    if (!FILE_KEYS.includes(event.key)) {
       pinId++;
       cancelWait();
     }
