@@ -412,20 +412,30 @@ window.addEventListener(
 );
 
 // Bottom edge of any sticky or fixed page chrome at the top of the viewport.
-// Each diff's own sticky file header is ignored.
+// GitHub stacks bars there: the page header, and the Files changed toolbar
+// below it. So look again below each bar that is found. Each diff's own
+// sticky file header is ignored, and so is anything taller than half the
+// screen, which is a column and not a bar.
 function stickyHeaderBottom() {
   let bottom = 0;
   const seen = new Set();
-  for (const el of document.elementsFromPoint(window.innerWidth / 2, 1)) {
-    for (let node = el; node && node !== document.body; node = node.parentElement) {
-      if (seen.has(node)) break;
-      seen.add(node);
-      if (node.closest(DIFF_REGION)) continue;
-      const position = getComputedStyle(node).position;
-      if (position === "sticky" || position === "fixed") {
-        bottom = Math.max(bottom, node.getBoundingClientRect().bottom);
+  for (let pass = 0; pass < 4; pass++) {
+    const y = bottom + 1;
+    if (y >= window.innerHeight / 2) break;
+    let found = bottom;
+    for (const el of document.elementsFromPoint(window.innerWidth / 2, y)) {
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        if (seen.has(node)) break;
+        seen.add(node);
+        if (node.closest(DIFF_REGION)) continue;
+        const position = getComputedStyle(node).position;
+        if (position !== "sticky" && position !== "fixed") continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.height < window.innerHeight / 2) found = Math.max(found, rect.bottom);
       }
     }
+    if (found <= bottom) break;
+    bottom = found;
   }
   return bottom;
 }

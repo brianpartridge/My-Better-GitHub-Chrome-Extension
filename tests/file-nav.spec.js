@@ -294,6 +294,40 @@ test("the selected file and its tree row are visibly marked", async ({ page, git
   expect(background).not.toBe("rgba(0, 0, 0, 0)");
 });
 
+test.describe("with GitHub's sticky toolbar below the page header", () => {
+  // The bottom of the toolbar.
+  const TOOLBAR_BOTTOM = 109;
+
+  async function expectBelowToolbar(page, filePath) {
+    await expect
+      .poll(async () => Math.abs((await region(page, filePath).evaluate((el) => el.getBoundingClientRect().top)) - TOOLBAR_BOTTOM))
+      .toBeLessThanOrEqual(1);
+  }
+
+  test("j puts each file right below the toolbar, so no line is under it", async ({ page, github }) => {
+    await github.openChanges(FILES, { toolbar: true });
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+    await expectSelected(page, "b.js");
+    await expectBelowToolbar(page, "b.js");
+    await page.keyboard.press("j");
+    await expectSelected(page, "c.js");
+    await expectBelowToolbar(page, "c.js");
+  });
+
+  test("k puts each file right below the toolbar, with its header on the screen", async ({ page, github }) => {
+    await github.openChanges(FILES, { toolbar: true });
+    for (let i = 0; i < 4; i++) await page.keyboard.press("j");
+    await expectSelected(page, "d.js");
+    await page.keyboard.press("k");
+    await expectSelected(page, "c.js");
+    await expectBelowToolbar(page, "c.js");
+    await page.keyboard.press("k");
+    await expectSelected(page, "b.js");
+    await expectBelowToolbar(page, "b.js");
+  });
+});
+
 test.describe("l", () => {
   function loadButton(page, filePath) {
     return region(page, filePath).getByRole("button", { name: "Load Diff" });

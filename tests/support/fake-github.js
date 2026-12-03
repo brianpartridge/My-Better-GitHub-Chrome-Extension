@@ -19,6 +19,10 @@ const STYLE = `
   .fake-body { height: 1200px; background: #fafafa; }
   .fake-body.fake-image, .fake-body.fake-large { height: auto; }
   .fake-image iframe { width: 100%; height: 120px; border: 0; }
+  /* GitHub's Files changed toolbar sticks below the page header, overlapping
+     it by a pixel. Each file's header then sticks below the toolbar. */
+  #toolbar { position: sticky; top: 59px; height: 50px; margin-left: 300px; background: #ddd; z-index: 9; }
+  .with-toolbar [role="region"] > h3 { position: sticky; top: 109px; height: 40px; margin: 0; background: #fff; z-index: 1; }
 `;
 
 function digest(filePath) {
@@ -97,12 +101,13 @@ function embeddedData(files) {
   })}</script>`;
 }
 
-function renderPage({ files, tabStyle, withEmbeddedData }) {
+function renderPage({ files, tabStyle, toolbar, withEmbeddedData }) {
   return `<!doctype html>
 <html>
   <head><meta charset="utf-8"><title>fake github</title><style>${STYLE}</style></head>
-  <body>
+  <body${toolbar ? ' class="with-toolbar"' : ""}>
     <header><nav id="tabs"></nav><textarea id="comment" rows="1"></textarea></header>
+    ${toolbar ? '<section id="toolbar">Toolbar</section>' : ""}
     <ul id="tree" role="tree" aria-label="File Tree"></ul>
     <div id="diffs"></div>
     ${withEmbeddedData ? embeddedData(files) : ""}
@@ -115,7 +120,9 @@ function renderPage({ files, tabStyle, withEmbeddedData }) {
 class FakeGitHub {
   constructor(page) {
     this.page = page;
-    this.options = { files: [], tabStyle: "react", embeddedData: "always" };
+    // toolbar adds GitHub's sticky Files changed toolbar below the page
+    // header, and makes each file's header sticky below it.
+    this.options = { files: [], tabStyle: "react", embeddedData: "always", toolbar: false };
     this.requests = 0;
     this.images = new Map();
     this.viewerLoads = new Map();

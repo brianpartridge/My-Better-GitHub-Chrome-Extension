@@ -381,6 +381,16 @@ test.describe("keys", () => {
     await expectFullyOnScreen(page, "a.png");
   });
 
+  test("c keeps the pixel diff below the toolbar and the file's header", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png", { before: TALL, after: TALL_AFTER }), "b.js"], { toolbar: true });
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/of 400,000 pixels/);
+    // The panel is taller than the space below the headers, so its top goes
+    // right below them. The toolbar ends at 109, and the file header is 40 high.
+    await expect.poll(async () => Math.abs((await panelBounds(page, "a.png")).top - 149)).toBeLessThanOrEqual(1);
+  });
+
   test("c doesn't scroll a pixel diff that is fully on the screen", async ({ page, github }) => {
     await github.openChanges([changedImage("a.png"), "b.js"]);
     await page.keyboard.press("j");

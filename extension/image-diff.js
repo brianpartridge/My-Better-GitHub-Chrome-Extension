@@ -305,22 +305,39 @@ function scrollFullyOnScreen(panel) {
 }
 
 // The part of the screen's top that sticky headers cover once the panel is
-// there: GitHub's page header, and the sticky header of the panel's file.
+// there: GitHub's page chrome, and the sticky header of the panel's file.
 function coveredTop(panel) {
-  let bottom = 0;
-  const seen = new Set();
-  for (const el of document.elementsFromPoint(window.innerWidth / 2, 1)) {
-    for (let node = el; node && node !== document.body; node = node.parentElement) {
-      if (seen.has(node)) break;
-      seen.add(node);
-      if (node.closest('[role="region"][id^="diff-"]')) continue;
-      if (isSticky(node)) bottom = Math.max(bottom, node.getBoundingClientRect().bottom);
-    }
-  }
   const region = panel.closest('[role="region"][id^="diff-"]');
   const heading = region && document.getElementById(region.getAttribute("aria-labelledby"));
   for (let node = heading; node && node !== region; node = node.parentElement) {
-    if (isSticky(node)) return bottom + node.getBoundingClientRect().height;
+    if (isSticky(node)) return pageChromeBottom() + node.getBoundingClientRect().height;
+  }
+  return pageChromeBottom();
+}
+
+// Bottom edge of the sticky or fixed page chrome at the top of the screen.
+// GitHub stacks bars there: the page header, and the Files changed toolbar
+// below it. So look again below each bar that is found. Each diff's own
+// sticky file header is ignored, and so is anything taller than half the
+// screen, which is a column and not a bar.
+function pageChromeBottom() {
+  let bottom = 0;
+  const seen = new Set();
+  for (let pass = 0; pass < 4; pass++) {
+    const y = bottom + 1;
+    if (y >= window.innerHeight / 2) break;
+    let found = bottom;
+    for (const el of document.elementsFromPoint(window.innerWidth / 2, y)) {
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        if (seen.has(node)) break;
+        seen.add(node);
+        if (node.closest('[role="region"][id^="diff-"]') || !isSticky(node)) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.height < window.innerHeight / 2) found = Math.max(found, rect.bottom);
+      }
+    }
+    if (found <= bottom) break;
+    bottom = found;
   }
   return bottom;
 }
