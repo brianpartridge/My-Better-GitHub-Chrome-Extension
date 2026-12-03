@@ -277,10 +277,11 @@ function revealPanel(key) {
   const step = () => {
     if (id !== revealId || !states.get(key)?.open) return;
     const panel = panelFor(key);
-    if (panel && !panel.hidden) {
-      scrollFullyOnScreen(panel);
-      if (panel.dataset.mbgReady && !readyAt) readyAt = performance.now();
-    }
+    if (panel && !panel.hidden) scrollFullyOnScreen(panel);
+    // A replaced panel compares again, so the settle time starts again when
+    // it is ready.
+    if (!panel || panel.hidden || !panel.dataset.mbgReady) readyAt = 0;
+    else if (!readyAt) readyAt = performance.now();
     const now = performance.now();
     if (readyAt ? now - readyAt < REVEAL_SETTLE_MS : now - start < REVEAL_WAIT_MS) requestAnimationFrame(step);
   };
