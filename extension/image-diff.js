@@ -248,7 +248,7 @@ document.addEventListener(
     event.preventDefault();
     event.stopPropagation();
     toggle.click();
-    if (toggle.getAttribute("aria-expanded") === "true") revealPanel(bar.querySelector(".mbg-pixel-diff"));
+    if (toggle.getAttribute("aria-expanded") === "true") revealPanel(bar.dataset.mbgViewer);
   },
   true
 );
@@ -260,27 +260,38 @@ function selectedBar() {
   return bar && viewerOf(bar) ? bar : null;
 }
 
-// Scrolls the panel fully onto the screen, the least distance needed, as j
-// and k do for a file. The panel grows when the comparison is done, so keep
-// it on the screen until then, and for a short time after, as the layout
-// settles. Any scroll input or other key from the user stops this.
+// Scrolls the pixel diff of the viewer with the given key fully onto the
+// screen, the least distance needed, as j and k do for a file. The panel
+// grows when the comparison is done, so keep it on the screen until then,
+// and for a short time after, as the layout settles. GitHub can replace the
+// diff, and with it the panel, so the panel is found again each frame. Any
+// scroll input or other key from the user stops this, and so does a close.
 const REVEAL_WAIT_MS = 10000;
 const REVEAL_SETTLE_MS = 600;
 let revealId = 0;
 
-function revealPanel(panel) {
-  if (!panel) return;
+function revealPanel(key) {
   const id = ++revealId;
   const start = performance.now();
   let readyAt = 0;
   const step = () => {
-    if (id !== revealId || panel.hidden || !panel.isConnected) return;
-    scrollFullyOnScreen(panel);
+    if (id !== revealId || !states.get(key)?.open) return;
+    const panel = panelFor(key);
+    if (panel && !panel.hidden) {
+      scrollFullyOnScreen(panel);
+      if (panel.dataset.mbgReady && !readyAt) readyAt = performance.now();
+    }
     const now = performance.now();
-    if (panel.dataset.mbgReady && !readyAt) readyAt = now;
     if (readyAt ? now - readyAt < REVEAL_SETTLE_MS : now - start < REVEAL_WAIT_MS) requestAnimationFrame(step);
   };
   step();
+}
+
+function panelFor(key) {
+  for (const bar of document.querySelectorAll(`.${BAR}`)) {
+    if (bar.dataset.mbgViewer === key) return bar.querySelector(".mbg-pixel-diff");
+  }
+  return null;
 }
 
 function scrollFullyOnScreen(panel) {
