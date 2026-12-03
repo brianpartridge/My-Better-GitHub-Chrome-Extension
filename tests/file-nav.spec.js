@@ -311,21 +311,6 @@ test.describe("l", () => {
     await expectSelected(page, "b.js");
   });
 
-  test("l finds a Load Diff button next to the diff's region", async ({ page, github }) => {
-    await github.openChanges(["a.js", { path: "b.js", large: true }, { path: "c.js", large: true }]);
-    // Move each file's button out of its region, into the file's entry.
-    await page.evaluate(() => {
-      for (const body of document.querySelectorAll(".fake-large")) body.closest(".diffEntry").append(body);
-    });
-    await page.keyboard.press("j");
-    await page.keyboard.press("j");
-    await expectSelected(page, "b.js");
-    await page.keyboard.press("l");
-    const entry = (filePath) => page.locator(`.diffEntry[data-path="${filePath}"]`);
-    await expect(entry("b.js").getByRole("button", { name: "Load Diff" })).toHaveCount(0);
-    await expect(entry("c.js").getByRole("button", { name: "Load Diff" })).toHaveCount(1);
-  });
-
   test("l does nothing without a selected file", async ({ page, github }) => {
     await github.openChanges([{ path: "a.js", large: true }]);
     await page.keyboard.press("l");

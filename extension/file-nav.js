@@ -4,7 +4,7 @@
 //   v  toggle the selected file's "Viewed" checkbox. When this marks the
 //      file viewed, select the next file and keep the viewed file at the top
 //      of the screen.
-//   l  load the selected file's diff, when GitHub shows a "Load diff" button
+//   l  load the selected file's diff, when GitHub shows a "Load Diff" button
 //      in place of a large diff.
 //
 // The selected diff and its file tree row are only tagged with data
@@ -195,25 +195,9 @@ function selectFromTree(id) {
   loadingUntil = selectedRegion() ? 0 : performance.now() + WAIT_MS;
 }
 
-// The button that GitHub shows in place of a large diff, or null. It can be
-// outside the diff's region, so also search the elements around the region
-// that hold no other diff, up to a few levels.
-const LOAD_DIFF_LEVELS = 4;
-
+// The button that GitHub shows in place of a large diff, or null.
 function loadDiffButton(region) {
-  let scope = region;
-  for (let level = 0; scope && level <= LOAD_DIFF_LEVELS; level++) {
-    const button = [...scope.querySelectorAll("button")].find(isLoadDiffButton);
-    if (button) return button;
-    const parent = scope.parentElement;
-    if (!parent || parent === document.body || parent.querySelectorAll(DIFF_REGION).length > countRegions(scope)) break;
-    scope = parent;
-  }
-  return null;
-}
-
-function countRegions(el) {
-  return el.querySelectorAll(DIFF_REGION).length + (el.matches(DIFF_REGION) ? 1 : 0);
+  return region ? [...region.querySelectorAll("button")].find(isLoadDiffButton) || null : null;
 }
 
 function isLoadDiffButton(button) {
