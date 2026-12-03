@@ -185,7 +185,12 @@ function buildBar(key, urls) {
       toggle.setAttribute("aria-expanded", String(state.open));
       panel.hidden = !state.open;
       if (state.open) showPixelDiff(panel, state, urls);
-      else state.result = null; // Free the pixels.
+      else {
+        state.result = null; // Free the pixels.
+        // The next open compares again. A reveal waits for that comparison,
+        // not for the result of this one.
+        delete panel.dataset.mbgReady;
+      }
     });
     buttons.append(toggle);
     bar.append(panel);

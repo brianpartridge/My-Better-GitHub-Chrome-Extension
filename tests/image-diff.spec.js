@@ -333,6 +333,23 @@ test.describe("keys", () => {
     await expectFullyOnScreen(page, "a.png");
   });
 
+  test("c scrolls a retry onto the screen after a failed load", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png", { before: TALL, after: "missing" }), "b.js"]);
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/Could not load/);
+    await page.keyboard.press("c");
+    await github.setImage("a.png", "after", TALL_AFTER);
+    // Hold the images, so the retry takes longer than the reveal's settle time.
+    await page.route("**/o/r/head/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.fallback();
+    });
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/of 400,000 pixels/);
+    await expectFullyOnScreen(page, "a.png");
+  });
+
   test("c doesn't scroll a pixel diff that is fully on the screen", async ({ page, github }) => {
     await github.openChanges([changedImage("a.png"), "b.js"]);
     await page.keyboard.press("j");
