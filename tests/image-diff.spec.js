@@ -292,6 +292,17 @@ test.describe("keys", () => {
       });
   }
 
+  // True when the page does not scroll for two frames.
+  function scrollStopped(page) {
+    return page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const before = window.scrollY;
+      await frame();
+      await frame();
+      return window.scrollY === before;
+    });
+  }
+
   async function expectFullyOnScreen(page, filePath) {
     await expect
       .poll(async () => {
@@ -327,8 +338,12 @@ test.describe("keys", () => {
     await page.keyboard.press("c");
     await expectFullyOnScreen(page, "a.png");
     await page.keyboard.press("c");
+    await expect(bar(page, "a.png").locator(".mbg-pixel-diff")).toBeHidden();
+    // Scroll the bar up under the sticky header. The panel is hidden, so its
+    // own bounds are all zero: check the bar, and wait for the scroll to stop.
     await page.mouse.wheel(0, 800);
-    await expect.poll(async () => (await panelBounds(page, "a.png")).top).toBeLessThan(60);
+    await expect.poll(() => bar(page, "a.png").evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(60);
+    await expect.poll(() => scrollStopped(page)).toBe(true);
     await page.keyboard.press("c");
     await expectFullyOnScreen(page, "a.png");
   });
