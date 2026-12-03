@@ -4,8 +4,8 @@ A small browser extension for Chrome and Safari that makes reviewing pull
 requests on GitHub a little faster:
 
 - **Tab shortcuts.** Press `1`–`4` to jump between a PR's tabs.
-- **File shortcuts.** Press `j` and `k` to move between files, and `v` to
-  mark a file as **Viewed**.
+- **File shortcuts.** Press `j` and `k` to move between files, `v` to
+  mark a file as **Viewed**, and `l` to load a large diff.
 - **Review progress in the file tree.** The **Files changed** tree shows which
   files you've marked as **Viewed**, and how many are left in each directory.
 - **Pixel diffs for images.** A changed image, such as a snapshot test's
@@ -46,6 +46,7 @@ On a PR's **Files changed** tab:
 | `j` | Select the next file                            |
 | `k` | Select the previous file                        |
 | `v` | Toggle the selected file's **Viewed** checkbox  |
+| `l` | Click the selected file's **Load Diff** button  |
 
 - The selected file has a blue outline, and its row in the file tree has a
   blue background.
@@ -57,7 +58,8 @@ On a PR's **Files changed** tab:
 - The first `j` or `k` selects the file at the top of the screen.
 - Clicking inside a file, or on its row in the file tree, also selects it.
   If you click a file in the tree and GitHub hasn't rendered it yet, `j`, `k`,
-  and `v` do nothing until it appears, for up to 10 seconds.
+  `v`, and `l` do nothing until it appears, for up to 10 seconds.
+- `l` does nothing when the selected file has no **Load Diff** button.
 - Like the tab shortcuts, these are ignored while you type and when Ctrl,
   Cmd, or Alt is held.
 
@@ -112,6 +114,17 @@ image viewer:
 
 Added and deleted images only get **Reload images**, since there is nothing
 to compare.
+
+When an image file is selected with the [file shortcuts](#file-shortcuts),
+these keys act on its bar:
+
+| Key | Action                                                         |
+|-----|----------------------------------------------------------------|
+| `r` | **Reload images**                                              |
+| `c` | Open the **Pixel diff** and scroll it fully onto the screen, or close it |
+
+Like the other shortcuts, these are ignored while you type and when Ctrl,
+Cmd, or Alt is held.
 
 ## Install
 
@@ -231,9 +244,9 @@ no `chrome.*` or `browser.*` APIs:
 | `extension/tab-shortcuts.css` | Styles for the key badges on the tabs.             |
 | `extension/viewed-tree.js`    | Tracks viewed state and tags file tree rows.       |
 | `extension/viewed-tree.css`   | Styles for the tagged file tree rows.              |
-| `extension/file-nav.js`       | File shortcuts: `j`, `k`, and `v`.                 |
+| `extension/file-nav.js`       | File shortcuts: `j`, `k`, `v`, and `l`.            |
 | `extension/file-nav.css`      | Styles for the selected file.                      |
-| `extension/image-diff.js`     | Image diffs: pixel diff and reload.                |
+| `extension/image-diff.js`     | Image diffs: pixel diff, reload, `r` and `c`.      |
 | `extension/image-diff.css`    | Styles for the image diff bar.                     |
 | `extension/icons/`            | The icon, as PNGs. See [Icon](#icon).              |
 

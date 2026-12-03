@@ -275,3 +275,165 @@ test("image diffs on other pages get no bar", async ({ page, github }) => {
   await page.waitForTimeout(100);
   await expect(page.locator(".mbg-image-tools")).toHaveCount(0);
 });
+
+test.describe("keys", () => {
+  // Taller than the screen, so the panel starts partly below it.
+  const TALL = solid(400, 1000, WHITE);
+  const TALL_AFTER = withPixels(TALL, [[5, 5, BLACK]]);
+
+  // The panel's top and bottom, and the space between the sticky page header
+  // and the bottom of the screen.
+  function panelBounds(page, filePath) {
+    return bar(page, filePath)
+      .locator(".mbg-pixel-diff")
+      .evaluate((el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return { top, bottom, screenTop: 60, screenBottom: window.innerHeight };
+      });
+  }
+
+  // True when the page does not scroll for two frames.
+  function scrollStopped(page) {
+    return page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const before = window.scrollY;
+      await frame();
+      await frame();
+      return window.scrollY === before;
+    });
+  }
+
+  async function expectFullyOnScreen(page, filePath) {
+    await expect
+      .poll(async () => {
+        const { top, bottom, screenTop, screenBottom } = await panelBounds(page, filePath);
+        return top >= screenTop - 1 && bottom <= screenBottom + 1;
+      })
+      .toBe(true);
+  }
+
+  test("c opens the selected file's pixel diff, and a second c closes it", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png"), "b.js"]);
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expect(pixelDiffButton(page, "a.png")).toHaveAttribute("aria-expanded", "true");
+    await expect(status(page, "a.png")).toHaveText("2 of 1,600 pixels differ (0.13%).");
+    await page.keyboard.press("c");
+    await expect(pixelDiffButton(page, "a.png")).toHaveAttribute("aria-expanded", "false");
+    await expect(bar(page, "a.png").locator(".mbg-pixel-diff")).toBeHidden();
+  });
+
+  test("c scrolls the pixel diff down fully onto the screen", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png", { before: TALL, after: TALL_AFTER }), "b.js"]);
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/of 400,000 pixels/);
+    await expectFullyOnScreen(page, "a.png");
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  });
+
+  test("c scrolls the pixel diff up fully onto the screen", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png", { before: TALL, after: TALL_AFTER }), "b.js"]);
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expectFullyOnScreen(page, "a.png");
+    await page.keyboard.press("c");
+    await expect(bar(page, "a.png").locator(".mbg-pixel-diff")).toBeHidden();
+    // Scroll the bar up under the sticky header. The panel is hidden, so its
+    // own bounds are all zero: check the bar, and wait for the scroll to stop.
+    await page.mouse.wheel(0, 800);
+    await expect.poll(() => bar(page, "a.png").evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(60);
+    await expect.poll(() => scrollStopped(page)).toBe(true);
+    await page.keyboard.press("c");
+    await expectFullyOnScreen(page, "a.png");
+  });
+
+  test("c scrolls a retry onto the screen after a failed load", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png", { before: TALL, after: "missing" }), "b.js"]);
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/Could not load/);
+    await page.keyboard.press("c");
+    await github.setImage("a.png", "after", TALL_AFTER);
+    // Hold the images, so the retry takes longer than the reveal's settle time.
+    await page.route("**/o/r/head/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.fallback();
+    });
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/of 400,000 pixels/);
+    await expectFullyOnScreen(page, "a.png");
+  });
+
+  test("c scrolls the pixel diff onto the screen after GitHub renders the diff again", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png", { before: TALL, after: TALL_AFTER }), "b.js"]);
+    // Hold the images, so the comparison is still pending when the diff is replaced.
+    await page.route("**/o/r/head/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.fallback();
+    });
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/Comparing/);
+    await github.unmount("a.png");
+    await github.mount("a.png");
+    await expect(status(page, "a.png")).toHaveText(/of 400,000 pixels/);
+    await expectFullyOnScreen(page, "a.png");
+  });
+
+  test("c keeps the pixel diff below the toolbar and the file's header", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png", { before: TALL, after: TALL_AFTER }), "b.js"], { toolbar: true });
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/of 400,000 pixels/);
+    // The panel is taller than the space below the headers, so its top goes
+    // right below them. The toolbar ends at 109, and the file header is 40 high.
+    await expect.poll(async () => Math.abs((await panelBounds(page, "a.png")).top - 149)).toBeLessThanOrEqual(1);
+  });
+
+  test("c doesn't scroll a pixel diff that is fully on the screen", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png"), "b.js"]);
+    await page.keyboard.press("j");
+    const before = await page.evaluate(() => window.scrollY);
+    await page.keyboard.press("c");
+    await expect(status(page, "a.png")).toHaveText(/pixels differ/);
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  });
+
+  test("r reloads the selected file's images", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png"), changedImage("b.png")]);
+    await expect.poll(() => github.viewerLoadCount("b.png")).toBe(1);
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+    await page.keyboard.press("r");
+    await expect.poll(() => github.viewerLoadCount("b.png")).toBe(2);
+    expect(github.viewerLoadCount("a.png")).toBe(1);
+  });
+
+  test("r and c do nothing without a selected image file", async ({ page, github }) => {
+    await github.openChanges(["a.js", changedImage("b.png")]);
+    await expect.poll(() => github.viewerLoadCount("b.png")).toBe(1);
+    await page.keyboard.press("c");
+    await page.keyboard.press("r");
+    await page.keyboard.press("j");
+    await page.keyboard.press("c");
+    await page.keyboard.press("r");
+    await page.waitForTimeout(100);
+    await expect(pixelDiffButton(page, "b.png")).toHaveAttribute("aria-expanded", "false");
+    expect(github.viewerLoadCount("b.png")).toBe(1);
+  });
+
+  test("r and c are ignored while you type", async ({ page, github }) => {
+    await github.openChanges([changedImage("a.png")]);
+    await expect.poll(() => github.viewerLoadCount("a.png")).toBe(1);
+    await page.keyboard.press("j");
+    await page.locator("#comment").focus();
+    await page.keyboard.press("c");
+    await page.keyboard.press("r");
+    await expect(page.locator("#comment")).toHaveValue("cr");
+    await page.waitForTimeout(100);
+    await expect(pixelDiffButton(page, "a.png")).toHaveAttribute("aria-expanded", "false");
+    expect(github.viewerLoadCount("a.png")).toBe(1);
+  });
+});

@@ -11,6 +11,10 @@
 // and enc_url2 is the head image. An added or deleted image has only
 // enc_url, so it gets the reload button but no pixel diff.
 //
+// Keys act on the bar of the selected file, which file-nav.js tags:
+//   r  Reload images
+//   c  Pixel diff: open it and scroll it fully onto the screen, or close it
+//
 // The bar goes right after GitHub's viewer, inside the diff. GitHub can
 // re-render or replace the diff at any time, so the bar is checked after DOM
 // changes, and the pixel diff's state is kept by the viewer's URL.
@@ -170,8 +174,9 @@ function buildBar(key, urls) {
   if (urls.length === 2) {
     const toggle = element("button", {
       type: "button",
-      class: "mbg-image-button",
+      class: "mbg-image-button mbg-pixel-diff-toggle",
       "aria-expanded": String(state.open),
+      "aria-keyshortcuts": "c",
       text: "Pixel diff",
     });
     const panel = buildPanel(state, urls);
@@ -180,7 +185,12 @@ function buildBar(key, urls) {
       toggle.setAttribute("aria-expanded", String(state.open));
       panel.hidden = !state.open;
       if (state.open) showPixelDiff(panel, state, urls);
-      else state.result = null; // Free the pixels.
+      else {
+        state.result = null; // Free the pixels.
+        // The next open compares again. A reveal waits for that comparison,
+        // not for the result of this one.
+        delete panel.dataset.mbgReady;
+      }
     });
     buttons.append(toggle);
     bar.append(panel);
@@ -189,8 +199,9 @@ function buildBar(key, urls) {
 
   const reload = element("button", {
     type: "button",
-    class: "mbg-image-button",
+    class: "mbg-image-button mbg-image-reload",
     title: "Load this image diff again, without a reload of the page",
+    "aria-keyshortcuts": "r",
     text: "↻ Reload images",
   });
   reload.addEventListener("click", () => {
@@ -214,6 +225,134 @@ function reloadViewer(iframe) {
   iframe.remove();
   parent.insertBefore(iframe, next);
 }
+
+// Capture phase, so GitHub's own handlers don't see keys we act on.
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.key !== "r" && event.key !== "c") return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (!IMAGE_DIFF_PAGE.test(location.pathname)) return;
+    const bar = selectedBar();
+    if (!bar) return;
+
+    if (event.key === "r") {
+      bar.querySelector(".mbg-image-reload")?.click();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    const toggle = bar.querySelector(".mbg-pixel-diff-toggle");
+    if (!toggle) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggle.click();
+    if (toggle.getAttribute("aria-expanded") === "true") revealPanel(bar.dataset.mbgViewer);
+  },
+  true
+);
+
+// The bar of the file that file-nav.js selected, or null.
+function selectedBar() {
+  const region = document.querySelector('[role="region"][id^="diff-"][data-mbg-selected]');
+  const bar = region?.querySelector(`.${BAR}`);
+  return bar && viewerOf(bar) ? bar : null;
+}
+
+// Scrolls the pixel diff of the viewer with the given key fully onto the
+// screen, the least distance needed, as j and k do for a file. The panel
+// grows when the comparison is done, so keep it on the screen until then,
+// and for a short time after, as the layout settles. GitHub can replace the
+// diff, and with it the panel, so the panel is found again each frame. Any
+// scroll input or other key from the user stops this, and so does a close.
+const REVEAL_WAIT_MS = 10000;
+const REVEAL_SETTLE_MS = 600;
+let revealId = 0;
+
+function revealPanel(key) {
+  const id = ++revealId;
+  const start = performance.now();
+  let readyAt = 0;
+  const step = () => {
+    if (id !== revealId || !states.get(key)?.open) return;
+    const panel = panelFor(key);
+    if (panel && !panel.hidden) scrollFullyOnScreen(panel);
+    // A replaced panel compares again, so the settle time starts again when
+    // it is ready.
+    if (!panel || panel.hidden || !panel.dataset.mbgReady) readyAt = 0;
+    else if (!readyAt) readyAt = performance.now();
+    const now = performance.now();
+    if (readyAt ? now - readyAt < REVEAL_SETTLE_MS : now - start < REVEAL_WAIT_MS) requestAnimationFrame(step);
+  };
+  step();
+}
+
+function panelFor(key) {
+  for (const bar of document.querySelectorAll(`.${BAR}`)) {
+    if (bar.dataset.mbgViewer === key) return bar.querySelector(".mbg-pixel-diff");
+  }
+  return null;
+}
+
+function scrollFullyOnScreen(panel) {
+  const rect = panel.getBoundingClientRect();
+  const top = coveredTop(panel);
+  const bottom = window.innerHeight;
+  let offset = 0;
+  if (rect.top < top || rect.height > bottom - top) offset = rect.top - top;
+  else if (rect.bottom > bottom) offset = rect.bottom - bottom;
+  if (Math.abs(offset) > 1) window.scrollBy({ top: offset, behavior: "instant" });
+}
+
+// The part of the screen's top that sticky headers cover once the panel is
+// there: GitHub's page chrome, and the sticky header of the panel's file.
+function coveredTop(panel) {
+  const region = panel.closest('[role="region"][id^="diff-"]');
+  const heading = region && document.getElementById(region.getAttribute("aria-labelledby"));
+  for (let node = heading; node && node !== region; node = node.parentElement) {
+    if (isSticky(node)) return pageChromeBottom() + node.getBoundingClientRect().height;
+  }
+  return pageChromeBottom();
+}
+
+// Bottom edge of the sticky or fixed page chrome at the top of the screen.
+// GitHub stacks bars there: the page header, and the Files changed toolbar
+// below it. So look again below each bar that is found. Each diff's own
+// sticky file header is ignored, and so is anything taller than half the
+// screen, which is a column and not a bar.
+function pageChromeBottom() {
+  let bottom = 0;
+  const seen = new Set();
+  for (let pass = 0; pass < 4; pass++) {
+    const y = bottom + 1;
+    if (y >= window.innerHeight / 2) break;
+    let found = bottom;
+    for (const el of document.elementsFromPoint(window.innerWidth / 2, y)) {
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        if (seen.has(node)) break;
+        seen.add(node);
+        if (node.closest('[role="region"][id^="diff-"]') || !isSticky(node)) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.height < window.innerHeight / 2) found = Math.max(found, rect.bottom);
+      }
+    }
+    if (found <= bottom) break;
+    bottom = found;
+  }
+  return bottom;
+}
+
+function isSticky(node) {
+  const position = getComputedStyle(node).position;
+  return position === "sticky" || position === "fixed";
+}
+
+for (const type of ["wheel", "touchstart", "mousedown"]) {
+  window.addEventListener(type, () => revealId++, { passive: true, capture: true });
+}
+// Window capture runs before the key handler above, so c starts a new reveal.
+window.addEventListener("keydown", () => revealId++, true);
 
 function buildPanel(state, urls) {
   const panel = element("div", { class: "mbg-pixel-diff" });

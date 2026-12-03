@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "My Better GitHub",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "GitHub PR shortcuts: 1-4 switch tabs, j/k move between files, v marks Viewed. Viewed state in the file tree. Pixel diffs for images.",
   "homepage_url": "https://github.com/brianpartridge/My-Better-GitHub-Chrome-Extension",
   "icons": {

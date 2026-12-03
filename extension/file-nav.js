@@ -4,6 +4,8 @@
 //   v  toggle the selected file's "Viewed" checkbox. When this marks the
 //      file viewed, select the next file and keep the viewed file at the top
 //      of the screen.
+//   l  load the selected file's diff, when GitHub shows a "Load Diff" button
+//      in place of a large diff.
 //
 // The selected diff and its file tree row are only tagged with data
 // attributes; all visuals live in file-nav.css. Clicking inside a diff or on
@@ -47,11 +49,13 @@ function describe(region) {
   return region ? `${region.id.slice(5, 13)} ${pathOf(region) || "(loading)"}` : null;
 }
 
+const FILE_KEYS = ["j", "k", "v", "l"];
+
 // Capture phase, so GitHub's own handlers don't see keys we act on.
 document.addEventListener(
   "keydown",
   (event) => {
-    if (!["j", "k", "v"].includes(event.key)) return;
+    if (!FILE_KEYS.includes(event.key)) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     if (isFileNavTypingContext(event.target)) return;
     if (!FILE_NAV_PAGE.test(location.pathname)) return;
@@ -68,6 +72,16 @@ document.addEventListener(
     if (regions.length === 0) return;
     cancelWait();
     debug(event.key, "selected:", describe(selectedRegion()), "rendered:", regions.length);
+
+    if (event.key === "l") {
+      // Only the selected file, so the key never loads a file you didn't pick.
+      const load = loadDiffButton(selectedRegion());
+      debug("load diff button:", load ? "found" : "none", "in", describe(selectedRegion()));
+      if (!load) return;
+      consume(event);
+      load.click();
+      return;
+    }
 
     if (event.key === "v") {
       const region = currentRegion(regions);
@@ -179,6 +193,18 @@ function treeRowDiffId(target) {
 function selectFromTree(id) {
   selectId(id, false);
   loadingUntil = selectedRegion() ? 0 : performance.now() + WAIT_MS;
+}
+
+// The button that GitHub shows in place of a large diff, or null.
+function loadDiffButton(region) {
+  return region ? [...region.querySelectorAll("button")].find(isLoadDiffButton) || null : null;
+}
+
+function isLoadDiffButton(button) {
+  return (
+    button.dataset.telemetryAction === "pull_requests.diff.load_more" ||
+    /^load diff$/i.test(button.textContent.trim())
+  );
 }
 
 function consume(event) {
@@ -377,7 +403,7 @@ for (const type of ["wheel", "touchstart", "mousedown"]) {
 window.addEventListener(
   "keydown",
   (event) => {
-    if (!["j", "k", "v"].includes(event.key)) {
+    if (!FILE_KEYS.includes(event.key)) {
       pinId++;
       cancelWait();
     }
@@ -386,20 +412,30 @@ window.addEventListener(
 );
 
 // Bottom edge of any sticky or fixed page chrome at the top of the viewport.
-// Each diff's own sticky file header is ignored.
+// GitHub stacks bars there: the page header, and the Files changed toolbar
+// below it. So look again below each bar that is found. Each diff's own
+// sticky file header is ignored, and so is anything taller than half the
+// screen, which is a column and not a bar.
 function stickyHeaderBottom() {
   let bottom = 0;
   const seen = new Set();
-  for (const el of document.elementsFromPoint(window.innerWidth / 2, 1)) {
-    for (let node = el; node && node !== document.body; node = node.parentElement) {
-      if (seen.has(node)) break;
-      seen.add(node);
-      if (node.closest(DIFF_REGION)) continue;
-      const position = getComputedStyle(node).position;
-      if (position === "sticky" || position === "fixed") {
-        bottom = Math.max(bottom, node.getBoundingClientRect().bottom);
+  for (let pass = 0; pass < 4; pass++) {
+    const y = bottom + 1;
+    if (y >= window.innerHeight / 2) break;
+    let found = bottom;
+    for (const el of document.elementsFromPoint(window.innerWidth / 2, y)) {
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        if (seen.has(node)) break;
+        seen.add(node);
+        if (node.closest(DIFF_REGION)) continue;
+        const position = getComputedStyle(node).position;
+        if (position !== "sticky" && position !== "fixed") continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.height < window.innerHeight / 2) found = Math.max(found, rect.bottom);
       }
     }
+    if (found <= bottom) break;
+    bottom = found;
   }
   return bottom;
 }
